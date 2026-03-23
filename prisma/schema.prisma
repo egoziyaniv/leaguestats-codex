@@ -1,0 +1,220 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String     @id @default(cuid())
+  email     String     @unique
+  name      String
+  password  String
+  role      UserRole   @default(USER)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@map("users")
+}
+
+enum UserRole {
+  ADMIN
+  USER
+  GUEST
+}
+
+model Season {
+  id        String     @id @default(cuid())
+  year      Int        @unique
+  name      String     // e.g., "2023/2024"
+  startDate DateTime
+  endDate   DateTime
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  teams     Team[]
+  games     Game[]
+  standings Standing[]
+
+  @@map("seasons")
+}
+
+model Team {
+  id           String     @id @default(cuid())
+  nameEn       String
+  nameHe       String
+  logoUrl      String?
+  coach        String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  seasonId     String
+  season       Season     @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+
+  players      Player[]
+  homeGames    Game[]     @relation("HomeTeam")
+  awayGames    Game[]     @relation("AwayTeam")
+  standings    Standing[]
+  teamStats    TeamStatistics[]
+
+  @@unique([nameEn, seasonId])
+  @@map("teams")
+}
+
+model Player {
+  id           String     @id @default(cuid())
+  nameEn       String
+  nameHe       String
+  jerseyNumber Int
+  photoUrl     String?
+  position     String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  teamId       String
+  team         Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  events       GameEvent[]
+  playerStats  PlayerStatistics[]
+
+  @@unique([jerseyNumber, teamId])
+  @@map("players")
+}
+
+model Game {
+  id           String     @id @default(cuid())
+  dateTime     DateTime
+  homeScore    Int?
+  awayScore    Int?
+  status       GameStatus @default(SCHEDULED)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  homeTeamId   String
+  homeTeam     Team       @relation("HomeTeam", fields: [homeTeamId], references: [id], onDelete: Restrict)
+
+  awayTeamId   String
+  awayTeam     Team       @relation("AwayTeam", fields: [awayTeamId], references: [id], onDelete: Restrict)
+
+  seasonId     String
+  season       Season     @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+
+  events       GameEvent[]
+  gameStats    GameStatistics?
+
+  @@map("games")
+}
+
+enum GameStatus {
+  SCHEDULED
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+model GameEvent {
+  id           String     @id @default(cuid())
+  minute       Int
+  type         EventType  // GOAL, ASSIST, YELLOW_CARD, RED_CARD, SUBSTITUTION_IN, SUBSTITUTION_OUT
+  team         String     // "home" or "away"
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  gameId       String
+  game         Game       @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  playerId     String
+  player       Player     @relation(fields: [playerId], references: [id], onDelete: Restrict)
+
+  assistPlayerId String?   // For goal events with assists
+
+  @@map("game_events")
+}
+
+enum EventType {
+  GOAL
+  ASSIST
+  YELLOW_CARD
+  RED_CARD
+  SUBSTITUTION_IN
+  SUBSTITUTION_OUT
+  OWN_GOAL
+}
+
+model Standing {
+  id           String     @id @default(cuid())
+  position     Int
+  played       Int        @default(0)
+  wins         Int        @default(0)
+  draws        Int        @default(0)
+  losses       Int        @default(0)
+  goalsFor     Int        @default(0)
+  goalsAgainst Int        @default(0)
+  points       Int        @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  teamId       String
+  team         Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  seasonId     String
+  season       Season     @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+
+  @@unique([seasonId, teamId])
+  @@map("standings")
+}
+
+model PlayerStatistics {
+  id           String     @id @default(cuid())
+  goals        Int        @default(0)
+  assists      Int        @default(0)
+  yellowCards  Int        @default(0)
+  redCards     Int        @default(0)
+  gamesPlayed  Int        @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  playerId     String
+  player       Player     @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([playerId])
+  @@map("player_statistics")
+}
+
+model TeamStatistics {
+  id           String     @id @default(cuid())
+  totalGoals   Int        @default(0)
+  totalAssists Int        @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  teamId       String
+  team         Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId])
+  @@map("team_statistics")
+}
+
+model GameStatistics {
+  id           String     @id @default(cuid())
+  homeTeamPossession Float?
+  awayTeamPossession Float?
+  homeShotsOnTarget Int?
+  awayShotsOnTarget Int?
+  homeCorners      Int?
+  awayCorners      Int?
+  homeFouls        Int?
+  awayFouls        Int?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  gameId       String     @unique
+  game         Game       @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@map("game_statistics")
+}
